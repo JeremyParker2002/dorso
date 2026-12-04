@@ -37,6 +37,7 @@ extension AppDelegate {
 
         case .recordSlouchEvent:
             AnalyticsManager.shared.recordSlouchEvent()
+            sendSittingAction(.postureEvent(SittingTime(uptime: ProcessInfo.processInfo.systemUptime, date: Date())))
 
         case .stopDetector(let source):
             detector(for: source).stop()

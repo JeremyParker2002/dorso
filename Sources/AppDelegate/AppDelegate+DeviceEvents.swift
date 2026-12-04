@@ -27,16 +27,7 @@ extension AppDelegate {
         cameraObserver.startObserving()
 
         // Screen lock/unlock
-        screenLockObserver.onScreenLocked = { [weak self] in
-            Task { @MainActor in
-                await self?.handleScreenLocked()
-            }
-        }
-        screenLockObserver.onScreenUnlocked = { [weak self] in
-            Task { @MainActor in
-                await self?.handleScreenUnlocked()
-            }
-        }
+        configureScreenLockCallbacks()
         screenLockObserver.startObserving()
 
         // AC/battery power source
@@ -57,6 +48,26 @@ extension AppDelegate {
                 }
             }
         )
+    }
+
+    func configureScreenLockCallbacks() {
+        screenLockObserver.onScreenLocked = { [weak self] in
+            // ScreenLockObserver delivers on the main queue. Pause the sitting
+            // clock before an asynchronous tracking transition can be delayed.
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.sittingScreenActive = false
+                self.syncSittingContext()
+            }
+            Task { @MainActor in
+                await self?.handleScreenLocked()
+            }
+        }
+        screenLockObserver.onScreenUnlocked = { [weak self] in
+            Task { @MainActor in
+                await self?.handleScreenUnlocked()
+            }
+        }
     }
 
     // MARK: - Camera Hot-Plug
@@ -95,10 +106,14 @@ extension AppDelegate {
     // MARK: - Screen Lock
 
     func handleScreenLocked() async {
+        sittingScreenActive = false
+        syncSittingContext()
         await sendTrackingAction(.screenLocked)
     }
 
     func handleScreenUnlocked() async {
+        sittingScreenActive = true
+        syncSittingContext()
         // The power source may have changed while the lid was closed or the
         // screen locked; refresh so the unlock transition sees the true state.
         await sendTrackingAction(.powerSourceChanged(isOnBattery: powerSourceObserver.isOnBattery))

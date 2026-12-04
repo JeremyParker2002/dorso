@@ -1,5 +1,5 @@
 /* Info.plist localized strings */
 
-"NSCameraUsageDescription" = "Dorso necesita acceso a la cámara para monitorear tu postura y desenfocar la pantalla cuando te encorvas.";
+"NSCameraUsageDescription" = "Dorso procesa imágenes de la cámara en este Mac para detectar la postura y la presencia para los recordatorios de descanso. No guarda ni sube las imágenes.";
 "NSMotionUsageDescription" = "Dorso necesita acceso a los datos de movimiento para monitorear tu postura mediante AirPods.";
 "NSBluetoothAlwaysUsageDescription" = "Dorso usa Bluetooth para detectar AirPods vinculados para el seguimiento del movimiento de la cabeza.";

@@ -1,4 +1,4 @@
-#if !APP_STORE
+#if !APP_STORE && !PERSONAL_BUILD
     import AppKit
     import Sparkle
 

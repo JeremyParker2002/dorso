@@ -1,5 +1,5 @@
 /* Info.plist localized strings */
 
-"NSCameraUsageDescription" = "Dorso 需要访问摄像头以监测您的姿势，并在您驼背时模糊屏幕。";
+"NSCameraUsageDescription" = "Dorso 在本机处理摄像头画面，用于姿态监测和休息提醒的在场判断。画面不会保存或上传。";
 "NSMotionUsageDescription" = "Dorso 需要访问运动数据以通过 AirPods 监测您的姿势。";
 "NSBluetoothAlwaysUsageDescription" = "Dorso 使用蓝牙检测已配对的 AirPods 以追踪头部运动。";

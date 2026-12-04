@@ -1,5 +1,5 @@
 /* Info.plist localized strings */
 
-"NSCameraUsageDescription" = "Dorso benötigt Kamerazugriff, um Ihre Haltung zu überwachen und den Bildschirm bei schlechter Haltung unscharf zu machen.";
+"NSCameraUsageDescription" = "Dorso verarbeitet Kamerabilder auf diesem Mac, um die Haltung und Anwesenheit für Pausenerinnerungen zu erkennen. Bilder werden weder gespeichert noch hochgeladen.";
 "NSMotionUsageDescription" = "Dorso benötigt Zugriff auf Bewegungsdaten, um Ihre Haltung über AirPods zu überwachen.";
 "NSBluetoothAlwaysUsageDescription" = "Dorso verwendet Bluetooth, um gekoppelte AirPods für die Kopfbewegungserkennung zu erkennen.";

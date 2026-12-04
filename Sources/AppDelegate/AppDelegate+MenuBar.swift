@@ -67,7 +67,7 @@ extension AppDelegate {
                 self?.quit()
             }
         }
-        #if !APP_STORE
+        #if !APP_STORE && !PERSONAL_BUILD
             menuBarManager.onCheckForUpdates = { [weak self] in
                 Task { @MainActor in
                     self?.updaterManager?.checkForUpdates()
@@ -78,7 +78,7 @@ extension AppDelegate {
 
     // MARK: - Menu Actions
 
-    private func showAnalytics() {
+    func showAnalytics() {
         if analyticsWindowController == nil {
             analyticsWindowController = AnalyticsWindowController()
         }

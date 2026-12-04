@@ -10,11 +10,8 @@ class AnalyticsWindowController: NSWindowController, NSWindowDelegate {
 
     convenience init() {
         let hostingController = NSHostingController(rootView: AnalyticsView())
-        let fittingSize = hostingController.sizeThatFits(
-            in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: fittingSize.width, height: fittingSize.height),
+            contentRect: NSRect(x: 0, y: 0, width: 628, height: 680),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -43,134 +40,137 @@ struct AnalyticsView: View {
     @ObservedObject var manager = AnalyticsManager.shared
 
     var body: some View {
-        VStack(spacing: 16) {
-            // Header
-            HStack(spacing: 12) {
-                if let appIcon = NSImage(named: NSImage.applicationIconName) {
-                    Image(nsImage: appIcon)
-                        .resizable()
-                        .frame(width: 52, height: 52)
-                        .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 2)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L("analytics.header"))
-                        .font(.system(size: 22, weight: .semibold))
-                    Text(L("analytics.tagline"))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-
-                // Today's Score Card
+        ScrollView {
+            VStack(spacing: 16) {
+                // Header
                 HStack(spacing: 12) {
-                    ScoreRing(score: manager.todayStats.postureScore)
-                        .frame(width: 52, height: 52)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("analytics.todayScore"))
-                            .font(.system(size: 12, weight: .medium))
+                    if let appIcon = NSImage(named: NSImage.applicationIconName) {
+                        Image(nsImage: appIcon)
+                            .resizable()
+                            .frame(width: 52, height: 52)
+                            .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 2)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L("analytics.header"))
+                            .font(.system(size: 22, weight: .semibold))
+                        Text(L("analytics.tagline"))
+                            .font(.system(size: 12))
                             .foregroundColor(.secondary)
-                        Text(formatPercent(manager.todayStats.postureScore))
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(scoreColor(manager.todayStats.postureScore))
                     }
-                }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color(NSColor.controlBackgroundColor))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                )
-            }
-            .padding(.bottom, 8)
+                    Spacer()
 
-            // Main Content Grid
-            HStack(alignment: .top, spacing: 16) {
-                // Left Col: Stats
-                VStack(spacing: 12) {
-                    AnalyticsStatCard(
-                        title: L("analytics.monitoringTime"),
-                        value: formatDuration(manager.todayStats.totalSeconds),
-                        icon: "clock",
-                        color: .brandCyan
+                    // Today's Score Card
+                    HStack(spacing: 12) {
+                        ScoreRing(score: manager.todayStats.postureScore)
+                            .frame(width: 52, height: 52)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("analytics.todayScore"))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.secondary)
+                            Text(formatPercent(manager.todayStats.postureScore))
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(scoreColor(manager.todayStats.postureScore))
+                        }
+                    }
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(NSColor.controlBackgroundColor))
                     )
-
-                    AnalyticsStatCard(
-                        title: L("analytics.slouchDuration"),
-                        value: formatDuration(manager.todayStats.slouchSeconds),
-                        icon: "figure.fall",
-                        color: .orange
-                    )
-
-                    AnalyticsStatCard(
-                        title: L("analytics.slouchEvents"),
-                        value: "\(manager.todayStats.slouchCount)",
-                        icon: "exclamationmark.circle",
-                        color: .red
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 1)
                     )
                 }
-                .frame(width: 180)
+                .padding(.bottom, 8)
 
-                // Right Col: Charts
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chart.bar")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.brandCyan)
-                        Text(L("analytics.last7Days"))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.primary)
+                // Main Content Grid
+                HStack(alignment: .top, spacing: 16) {
+                    // Left Col: Stats
+                    VStack(spacing: 12) {
+                        AnalyticsStatCard(
+                            title: L("analytics.monitoringTime"),
+                            value: formatDuration(manager.todayStats.totalSeconds),
+                            icon: "clock",
+                            color: .brandCyan
+                        )
+
+                        AnalyticsStatCard(
+                            title: L("analytics.slouchDuration"),
+                            value: formatDuration(manager.todayStats.slouchSeconds),
+                            icon: "figure.fall",
+                            color: .orange
+                        )
+
+                        AnalyticsStatCard(
+                            title: L("analytics.slouchEvents"),
+                            value: "\(manager.todayStats.slouchCount)",
+                            icon: "exclamationmark.circle",
+                            color: .red
+                        )
                     }
+                    .frame(width: 180)
 
-                    let history = manager.getLast7Days()
+                    // Right Col: Charts
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chart.bar")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.brandCyan)
+                            Text(L("analytics.last7Days"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.primary)
+                        }
 
-                    Chart(history) { day in
-                        if day.totalSeconds > 0 {
-                            BarMark(
-                                x: .value("Date", day.date, unit: .day),
-                                y: .value("Score", day.postureScore)
-                            )
-                            .foregroundStyle(scoreColor(day.postureScore))
-                            .cornerRadius(4)
-                            .annotation(position: .top) {
-                                Text(String(format: "%.0f", day.postureScore))
-                                    .font(.system(size: 10))
-                                    .foregroundColor(.secondary)
+                        let history = manager.getLast7Days()
+
+                        Chart(history) { day in
+                            if day.totalSeconds > 0 {
+                                BarMark(
+                                    x: .value("Date", day.date, unit: .day),
+                                    y: .value("Score", day.postureScore)
+                                )
+                                .foregroundStyle(scoreColor(day.postureScore))
+                                .cornerRadius(4)
+                                .annotation(position: .top) {
+                                    Text(String(format: "%.0f", day.postureScore))
+                                        .font(.system(size: 10))
+                                        .foregroundColor(.secondary)
+                                }
+                            } else {
+                                BarMark(
+                                    x: .value("Date", day.date, unit: .day),
+                                    y: .value("Score", 0)
+                                )
+                                .opacity(0)
                             }
-                        } else {
-                            BarMark(
-                                x: .value("Date", day.date, unit: .day),
-                                y: .value("Score", 0)
-                            )
-                            .opacity(0)
                         }
-                    }
-                    .chartYScale(domain: 0...100)
-                    .chartXAxis {
-                        AxisMarks(values: .stride(by: .day)) { _ in
-                            AxisValueLabel(format: .dateTime.weekday(.abbreviated))
+                        .chartYScale(domain: 0...100)
+                        .chartXAxis {
+                            AxisMarks(values: .stride(by: .day)) { _ in
+                                AxisValueLabel(format: .dateTime.weekday(.abbreviated))
+                            }
                         }
+                        .frame(minHeight: 180)
                     }
-                    .frame(minHeight: 180)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(NSColor.controlBackgroundColor))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                    )
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color(NSColor.controlBackgroundColor))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                )
+                SittingHistoryView()
             }
+            .padding(24)
+            .frame(width: 580)
         }
-        .padding(24)
-        .frame(width: 580)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 628, height: 680)
     }
 
     func scoreColor(_ score: Double) -> Color {

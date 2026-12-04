@@ -13,15 +13,12 @@ set -e
 
 # Configuration
 APP_NAME="Dorso"
-BUNDLE_ID="com.thelazydeveloper.posturr"
+BUNDLE_ID="com.jeremyparker2002.dorso"
 VERSION="1.17.0"
 BUILD_NUMBER="20"
 MIN_MACOS="13.0"
 
-# Sparkle auto-update (direct-distribution builds only; App Store builds
-# exclude Sparkle entirely and rely on the App Store for updates)
-SPARKLE_FEED_URL="https://raw.githubusercontent.com/tldev/dorso/main/appcast.xml"
-SPARKLE_PUBLIC_ED_KEY="DGZFLiX7GOAurNDYQQQaoR4Hb4csYScDIIiui74ZvLY="
+# Personal builds exclude Sparkle at link time. The fork has no update feed.
 
 # Check for App Store build flag
 APP_STORE_BUILD=false
@@ -34,8 +31,7 @@ if [[ "$*" == *"--appstore"* ]]; then
     SWIFT_BUILD_FLAGS=(-Xswiftc -D -Xswiftc APP_STORE -Xlinker -dead_strip_dylibs)
     echo "Building for App Store (no private APIs)..."
 else
-    # Resolve the embedded Sparkle.framework from Contents/Frameworks
-    SWIFT_BUILD_FLAGS=(-Xlinker -rpath -Xlinker @executable_path/../Frameworks)
+    SWIFT_BUILD_FLAGS=(-Xswiftc -D -Xswiftc PERSONAL_BUILD -Xlinker -dead_strip_dylibs)
 fi
 if [[ "$*" == *"--dev"* ]]; then
     DEV_BUILD=true
@@ -45,7 +41,7 @@ fi
 
 # Directories
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILD_DIR="$SCRIPT_DIR/build"
+BUILD_DIR="${DORSO_BUILD_DIR:-$SCRIPT_DIR/build}"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
@@ -60,10 +56,11 @@ NC='\033[0m' # No Color
 echo -e "${GREEN}Building $APP_NAME v$VERSION${NC}"
 echo ""
 
-# Clean previous build
-if [ -d "$BUILD_DIR" ]; then
-    echo "Cleaning previous build..."
-    rm -rf "$BUILD_DIR"
+# Replace only the app bundle produced by this script. The output directory
+# may also contain unrelated files or an earlier test archive.
+if [ -e "$APP_BUNDLE" ] || [ -L "$APP_BUNDLE" ]; then
+    echo "Cleaning previous app bundle..."
+    rm -rf "$APP_BUNDLE"
 fi
 
 # Create directory structure
@@ -124,21 +121,6 @@ else
     rm "$MACOS_DIR/${APP_NAME}_arm64" "$MACOS_DIR/${APP_NAME}_x86"
 fi
 
-# Embed Sparkle.framework (direct-distribution builds only)
-if [ "$APP_STORE_BUILD" = false ]; then
-    SPARKLE_FRAMEWORK="$SCRIPT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
-    if [ ! -d "$SPARKLE_FRAMEWORK" ]; then
-        echo -e "${RED}Error: Sparkle.framework not found at $SPARKLE_FRAMEWORK${NC}"
-        echo "Run 'swift package resolve' to fetch it."
-        exit 1
-    fi
-    echo "Embedding Sparkle.framework..."
-    mkdir -p "$CONTENTS/Frameworks"
-    # ditto preserves the framework's internal symlinks (required for a valid
-    # code signature)
-    ditto "$SPARKLE_FRAMEWORK" "$CONTENTS/Frameworks/Sparkle.framework"
-fi
-
 # Create Info.plist
 echo "Creating Info.plist..."
 cat > "$CONTENTS/Info.plist" << EOF
@@ -169,7 +151,7 @@ cat > "$CONTENTS/Info.plist" << EOF
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.healthcare-fitness</string>
     <key>NSCameraUsageDescription</key>
-    <string>Dorso needs camera access to monitor your posture and blur the screen when you slouch.</string>
+    <string>Dorso processes camera frames on this Mac to monitor posture and detect presence for break reminders. Frames are not saved or uploaded.</string>
     <key>NSMotionUsageDescription</key>
     <string>Dorso needs access to motion data to monitor your posture using AirPods.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
@@ -196,14 +178,8 @@ cat > "$CONTENTS/Info.plist" << EOF
 </plist>
 EOF
 
-# Sparkle update feed keys (direct-distribution builds only; App Store builds
-# must not reference an update feed)
-if [ "$APP_STORE_BUILD" = false ]; then
-    /usr/libexec/PlistBuddy \
-        -c "Add :SUFeedURL string $SPARKLE_FEED_URL" \
-        -c "Add :SUPublicEDKey string $SPARKLE_PUBLIC_ED_KEY" \
-        "$CONTENTS/Info.plist"
-fi
+# Personal builds intentionally have no Sparkle feed. The fork must not
+# silently replace a locally built app with a release from upstream.
 
 # Compile app icon
 # Priority: .icon file (Icon Composer) > .icns file > .iconset folder
@@ -281,7 +257,8 @@ if [ "$APP_STORE_BUILD" = true ]; then
 </plist>
 EOF
 else
-    # Direct distribution entitlements (hardened runtime, no sandbox)
+    # Local direct-distribution entitlements (no App Sandbox).
+    # Development signing does not enable hardened runtime or notarization.
     cat > "$BUILD_DIR/Dorso.entitlements" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -302,9 +279,13 @@ chmod +x "$MACOS_DIR/$APP_NAME"
 # error 91109; notarization can also complain. Must run before signing.
 xattr -cr "$APP_BUNDLE"
 
-# Ad-hoc sign the app bundle for macOS Gatekeeper compatibility
+# Use an explicit identity when available for stable local app identity.
+# The default remains ad-hoc and is not suitable for validating notifications.
 echo "Signing app bundle..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+SIGN_IDENTITY="${DORSO_SIGN_IDENTITY:--}"
+codesign --force --deep --entitlements "$BUILD_DIR/Dorso.entitlements" \
+    --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+codesign --verify --deep --strict "$APP_BUNDLE"
 
 # Verify the build
 echo ""
@@ -323,8 +304,6 @@ if [ -f "$MACOS_DIR/$APP_NAME" ]; then
     if [ "$1" == "--release" ]; then
         echo "Creating release archive..."
         RELEASE_NAME="$APP_NAME-v$VERSION.zip"
-        # ditto preserves Sparkle.framework's symlinks; zip -r would flatten
-        # them and break the code signature
         ditto -c -k --keepParent "$APP_BUNDLE" "$BUILD_DIR/$RELEASE_NAME"
         echo -e "${GREEN}Release archive created: $BUILD_DIR/$RELEASE_NAME${NC}"
     fi
@@ -337,5 +316,4 @@ echo ""
 echo "To run the app:"
 echo "  open $APP_BUNDLE"
 echo ""
-echo "To install:"
-echo "  cp -r $APP_BUNDLE /Applications/"
+echo "Local build only; complete real-device acceptance before installing."

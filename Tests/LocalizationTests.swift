@@ -4,21 +4,31 @@ import XCTest
 
 final class LocalizationTests: XCTestCase {
     func testLocalizableKeysMatchAcrossLocales() throws {
-        let bundle = Bundle.module
-        guard let urls = bundle.urls(forResourcesWithExtension: "strings", subdirectory: nil) else {
-            XCTFail("No .strings resources found")
-            return
-        }
+        try assertKeysMatchAcrossLocales(resourceName: "Localizable.strings")
+    }
 
-        let localizableUrls = urls.filter { $0.lastPathComponent == "Localizable.strings" }
-        XCTAssertFalse(localizableUrls.isEmpty, "No Localizable.strings found in bundle")
+    func testInfoPlistPermissionKeysMatchAcrossLocales() throws {
+        try assertKeysMatchAcrossLocales(resourceName: "InfoPlist.strings")
+    }
+
+    private func assertKeysMatchAcrossLocales(resourceName: String) throws {
+        let bundle = Bundle.module
+        let resourceDirectories = try FileManager.default.contentsOfDirectory(
+            at: bundle.bundleURL, includingPropertiesForKeys: nil
+        )
+        let localizableUrls =
+            resourceDirectories
+            .filter { $0.pathExtension == "lproj" }
+            .map { $0.appendingPathComponent(resourceName) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        XCTAssertFalse(localizableUrls.isEmpty, "No \(resourceName) found in bundle")
 
         let grouped = Dictionary(grouping: localizableUrls) {
             $0.deletingLastPathComponent().lastPathComponent
         }
 
         guard let baseUrl = grouped["en.lproj"]?.first else {
-            XCTFail("Missing en.lproj Localizable.strings")
+            XCTFail("Missing en.lproj \(resourceName)")
             return
         }
 

@@ -34,18 +34,33 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
         self.init(userDefaults: .standard)
     }
 
-    init(userDefaults: UserDefaults) {
+    init(userDefaults: UserDefaults, sittingStore: SittingStore = SittingStore()) {
         self.userDefaults = userDefaults
         settingsProfileManager = SettingsProfileManager(userDefaults: userDefaults)
         deskStore = DeskStore(userDefaults: userDefaults)
+        self.sittingStore = sittingStore
         super.init()
         syncMarketingMode()
     }
 
     // UI Components
     let menuBarManager = MenuBarManager()
+    let sittingStore: SittingStore
+    var sittingState = SittingFeature.State()
+    var presenceDetector = PresenceDetector()
+    var seatPositionTracker = SeatPositionTracker()
+    var lastPresenceObservationUptime: TimeInterval?
+    var lastPresenceObservationDate: Date?
+    var sittingScreenActive = true
+    var sittingTimer: Timer?
+    var sittingStorageAvailable = true
+    var sittingSnapshotLoaded = false
+    var sittingStorageError: String?
+    var sittingStorageErrorShown = false
+    let sittingReminderWindow = SittingReminderWindowController()
+    let sittingNotificationManager = SittingNotificationManager()
 
-    #if !APP_STORE
+    #if !APP_STORE && !PERSONAL_BUILD
         /// Sparkle auto-updater. Created in applicationDidFinishLaunching (not
         /// init) so headless tests constructing AppDelegate never start the
         /// update machinery.
@@ -184,6 +199,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
     var initialSetupContextOverride: (() -> InitialSetupContext)?
     var syncDetectorToStateOverride: (() -> Void)?
     var availableCameraIDsOverride: (() -> [String])?
+    var sittingContextOverride: (() -> SittingContext)?
 
     // Convenience accessors into the tracking store's monitoring state
     var isCurrentlySlouching: Bool {
@@ -308,6 +324,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - App Lifecycle
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !refuseDuplicateLaunch() else { return }
+
         // Ensure analytics storage migration runs as soon as the app launches.
         _ = AnalyticsManager.shared
 
@@ -316,6 +334,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
 
         loadSettings()
+        loadSittingSnapshot()
         applyAppearance()
 
         if showInDock {
@@ -328,7 +347,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.applicationIconImage = applyMacOSIconMask(to: icon)
         }
 
-        #if !APP_STORE
+        #if !APP_STORE && !PERSONAL_BUILD
             // UI preview launches must not start the updater: with silent
             // updates enabled it can stage and install a store build over the
             // dev build mid-iteration
@@ -339,6 +358,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
 
         setupDetectors()
         setupMenuBar()
+        setupSittingUI()
         withAccessoryActivationPolicy {
             setupOverlayWindows()
 
@@ -350,6 +370,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         setupObservers()
+        startSittingTimer()
 
         Timer.scheduledTimer(withTimeInterval: 0.033, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -379,8 +400,34 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        menuBarManager.statusItem.button?.performClick(nil)
+        // The status item may be hidden behind a crowded menu bar or notch.
+        // Reopening from Dock/Finder must provide a reachable settings window.
+        openSettings()
         return false
+    }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        stopSittingTimer()
+        flushSittingSnapshot()
+    }
+
+    private func refuseDuplicateLaunch() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+        let alreadyRunning = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .contains { $0.processIdentifier != currentPID }
+        guard alreadyRunning else { return false }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L("sitting.instance.running.title")
+        alert.informativeText = L("sitting.instance.running.body")
+        alert.addButton(withTitle: L("sitting.storage.error.ok"))
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+        NSApp.terminate(nil)
+        return true
     }
 
     // MARK: - Activation Policy

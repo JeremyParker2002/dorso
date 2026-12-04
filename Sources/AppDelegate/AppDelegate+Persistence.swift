@@ -51,7 +51,15 @@ extension AppDelegate {
             appAppearance = appearance
         }
         blurWhenAway = defaults.bool(forKey: SettingsKeys.blurWhenAway)
-        showInDock = defaults.bool(forKey: SettingsKeys.showInDock)
+        #if PERSONAL_BUILD
+            // Personal builds need an entry point when the menu bar item is
+            // hidden by the notch or other status items. Respect saved choice.
+            showInDock =
+                defaults.object(forKey: SettingsKeys.showInDock) == nil
+                || defaults.bool(forKey: SettingsKeys.showInDock)
+        #else
+            showInDock = defaults.bool(forKey: SettingsKeys.showInDock)
+        #endif
         applyTrackingAction(.pauseOnTheGoSettingChanged(isEnabled: defaults.bool(forKey: SettingsKeys.pauseOnTheGo)))
         if defaults.object(forKey: SettingsKeys.pauseOnBattery) != nil {
             applyTrackingAction(.setPauseOnBatteryEnabled(defaults.bool(forKey: SettingsKeys.pauseOnBattery)))

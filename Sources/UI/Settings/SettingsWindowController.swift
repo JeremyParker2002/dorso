@@ -58,6 +58,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if let window = notification.object as? NSWindow {
             appDelegate?.restoreAccessoryActivationPolicyIfNeeded(excluding: window)
         }
+        // Recreate the view on the next open so its controls read current app
+        // settings, and release its periodic UI updates while closed.
+        window = nil
     }
 
     func windowDidResize(_ notification: Notification) {

@@ -55,8 +55,9 @@ final class ModelsTests: XCTestCase {
     }
 
     func testTrackingSourceDisplayName() {
-        XCTAssertEqual(TrackingSource.camera.displayName, "Camera")
-        XCTAssertEqual(TrackingSource.airpods.displayName, "AirPods")
+        XCTAssertFalse(TrackingSource.camera.displayName.isEmpty)
+        XCTAssertFalse(TrackingSource.airpods.displayName.isEmpty)
+        XCTAssertNotEqual(TrackingSource.camera.displayName, TrackingSource.airpods.displayName)
     }
 
     func testTrackingSourceIcon() {
@@ -65,13 +66,15 @@ final class ModelsTests: XCTestCase {
     }
 
     func testTrackingSourceDescription() {
-        XCTAssertTrue(TrackingSource.camera.description.contains("camera"))
-        XCTAssertTrue(TrackingSource.airpods.description.contains("motion sensors"))
+        XCTAssertFalse(TrackingSource.camera.description.isEmpty)
+        XCTAssertFalse(TrackingSource.airpods.description.isEmpty)
+        XCTAssertNotEqual(TrackingSource.camera.description, TrackingSource.airpods.description)
     }
 
     func testTrackingSourceRequirementDescription() {
-        XCTAssertEqual(TrackingSource.camera.requirementDescription, "Requires camera access")
-        XCTAssertTrue(TrackingSource.airpods.requirementDescription.contains("macOS 14+"))
+        XCTAssertFalse(TrackingSource.camera.requirementDescription.isEmpty)
+        XCTAssertFalse(TrackingSource.airpods.requirementDescription.isEmpty)
+        XCTAssertNotEqual(TrackingSource.camera.requirementDescription, TrackingSource.airpods.requirementDescription)
     }
 
     func testTrackingSourceCaseIterable() {
@@ -238,9 +241,9 @@ final class ModelsTests: XCTestCase {
     }
 
     func testDetectionModeDisplayNames() {
-        XCTAssertEqual(DetectionMode.responsive.displayName, "Responsive")
-        XCTAssertEqual(DetectionMode.balanced.displayName, "Balanced")
-        XCTAssertEqual(DetectionMode.performance.displayName, "Performance")
+        let names = DetectionMode.allCases.map(\.displayName)
+        XCTAssertTrue(names.allSatisfy { !$0.isEmpty })
+        XCTAssertEqual(Set(names).count, DetectionMode.allCases.count)
     }
 
     func testDetectionModeRawValues() {

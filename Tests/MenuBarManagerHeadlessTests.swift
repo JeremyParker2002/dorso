@@ -7,13 +7,22 @@ import XCTest
 /// building the menu via makeMenu() instead of setup().
 @MainActor
 final class MenuBarManagerHeadlessTests: XCTestCase {
+    private func invoke(_ item: NSMenuItem) {
+        guard let action = item.action, let target = item.target as? NSObject else {
+            XCTFail("Menu item has no action or target")
+            return
+        }
+        _ = target.perform(action, with: item)
+    }
+
     private enum ItemIndex {
         static let status = 0
         static let enabled = 2
         static let resume = 3
         static let pause = 4
         static let desk = 5
-        static let recalibrate = 6
+        static let sitting = 6
+        static let recalibrate = 7
     }
 
     func testUpdatesBeforeMenuExistsAreSafeNoOps() {
@@ -24,6 +33,76 @@ final class MenuBarManagerHeadlessTests: XCTestCase {
         manager.updatePauseState(canPause: false, isTimedPause: true)
         manager.updateDeskEnabled(false)
         manager.updateShortcut(enabled: true, shortcut: .defaultShortcut)
+        manager.updateSittingStatus(
+            SittingDisplayState(
+                isEnabled: true, presence: .unknown, canCount: false, cycleSeconds: 0,
+                secondsUntilReminder: 2700, todaySeconds: 0, todayRestCount: 0, reminderDue: false))
+    }
+
+    func testSittingMenuShowsProgressAndActions() {
+        let manager = MenuBarManager()
+        let menu = manager.makeMenu()
+        let sittingMenu = menu.items[ItemIndex.sitting].submenu!
+        manager.updateSittingStatus(
+            SittingDisplayState(
+                isEnabled: true, presence: .present, canCount: true, cycleSeconds: 900,
+                secondsUntilReminder: 1800, todaySeconds: 3600, todayLongestContinuousSeconds: 1800,
+                todayRestCount: 2, reminderDue: false))
+
+        XCTAssertTrue(sittingMenu.items[0].title.contains("00:15:00"))
+        XCTAssertTrue(sittingMenu.items[1].title.contains("00:30:00"))
+        XCTAssertTrue(sittingMenu.items[2].title.contains("01:00:00"))
+        XCTAssertTrue(sittingMenu.items[3].title.contains("00:30:00"))
+        XCTAssertTrue(sittingMenu.items[4].title.contains("2"))
+        XCTAssertEqual(sittingMenu.items[5].title, L("sitting.menu.status.present"))
+        XCTAssertEqual(sittingMenu.items[8].title, L("sitting.menu.startRest"))
+
+        manager.updateSittingStatus(
+            SittingDisplayState(
+                isEnabled: true, isResting: true, presence: .present, canCount: true,
+                cycleSeconds: 900, secondsUntilReminder: 1800, todaySeconds: 3600,
+                todayRestCount: 2, reminderDue: false))
+        XCTAssertEqual(sittingMenu.items[5].title, L("sitting.menu.status.resting"))
+        XCTAssertEqual(sittingMenu.items[8].title, L("sitting.menu.endRest"))
+
+        manager.updateSittingStatus(
+            SittingDisplayState(
+                isEnabled: true, isResting: true, restTargetRemainingSeconds: 125,
+                presence: .present, canCount: true, cycleSeconds: 900,
+                secondsUntilReminder: 1800, todaySeconds: 3600,
+                todayRestCount: 2, reminderDue: false))
+        XCTAssertEqual(sittingMenu.items[5].title, L("sitting.restTarget.remaining", "00:02:05"))
+        manager.updateSittingStatus(
+            SittingDisplayState(
+                isEnabled: true, isResting: true, restTargetRemainingSeconds: 0,
+                presence: .present, canCount: true, cycleSeconds: 900,
+                secondsUntilReminder: 1800, todaySeconds: 3600,
+                todayRestCount: 2, reminderDue: false))
+        XCTAssertEqual(sittingMenu.items[5].title, L("sitting.restTarget.complete"))
+
+        var confirmed = false
+        var snoozed: TimeInterval?
+        manager.onSittingConfirmRest = { confirmed = true }
+        manager.onSittingSnooze = { snoozed = $0 }
+        invoke(sittingMenu.items[8])
+        invoke(sittingMenu.items[9])
+        XCTAssertTrue(confirmed)
+        XCTAssertEqual(snoozed, 5 * 60)
+    }
+
+    func testSittingMenuHandlesInvalidDurationWithoutCrashing() {
+        let manager = MenuBarManager()
+        let menu = manager.makeMenu()
+        let sittingMenu = menu.items[ItemIndex.sitting].submenu!
+        manager.updateSittingStatus(
+            SittingDisplayState(
+                isEnabled: true, presence: .unknown, canCount: false,
+                cycleSeconds: 1e300, secondsUntilReminder: .infinity,
+                todaySeconds: -.infinity, todayRestCount: 0, reminderDue: false))
+
+        for item in sittingMenu.items.prefix(3) {
+            XCTAssertTrue(item.title.contains("--:--:--"))
+        }
     }
 
     func testUpdateStatusSetsStatusMenuItemTitle() {
@@ -72,7 +151,7 @@ final class MenuBarManagerHeadlessTests: XCTestCase {
         manager.onPause = { received = $0 }
 
         let submenu = menu.items[ItemIndex.pause].submenu!
-        submenu.performActionForItem(at: 1)
+        invoke(submenu.items[1])
 
         XCTAssertEqual(received, MenuBarManager.pauseDurations[1])
     }
@@ -133,7 +212,7 @@ final class MenuBarManagerHeadlessTests: XCTestCase {
         var selected: String?
         manager.onSelectDesk = { selected = $0 }
 
-        menu.items[ItemIndex.desk].submenu!.performActionForItem(at: 1)
+        invoke(menu.items[ItemIndex.desk].submenu!.items[1])
 
         XCTAssertEqual(selected, "b")
     }

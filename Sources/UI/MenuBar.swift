@@ -11,6 +11,16 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
     private var resumeMenuItem: NSMenuItem!
     private var pauseMenuItem: NSMenuItem!
     private var deskMenuItem: NSMenuItem!
+    private var sittingMenuItem: NSMenuItem!
+    private var sittingCurrentItem: NSMenuItem!
+    private var sittingRemainingItem: NSMenuItem!
+    private var sittingTodayItem: NSMenuItem!
+    private var sittingLongestItem: NSMenuItem!
+    private var sittingRestItem: NSMenuItem!
+    private var sittingStatusItem: NSMenuItem!
+    private var sittingToggleItem: NSMenuItem!
+    private var sittingConfirmItem: NSMenuItem!
+    private var sittingIntervalMenuItem: NSMenuItem!
 
     /// Timed pause lengths offered in the Pause submenu. Each one ends on its
     /// own; indefinite pausing is what the Enable toggle is for.
@@ -29,7 +39,11 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
     var onOpenSettings: (() -> Void)?
     var onOpenSupport: (() -> Void)?
     var onQuit: (() -> Void)?
-    #if !APP_STORE
+    var onSittingToggle: (() -> Void)?
+    var onSittingConfirmRest: (() -> Void)?
+    var onSittingSnooze: ((TimeInterval) -> Void)?
+    var onSittingIntervalChange: ((TimeInterval) -> Void)?
+    #if !APP_STORE && !PERSONAL_BUILD
         var onCheckForUpdates: (() -> Void)?
     #endif
 
@@ -83,6 +97,47 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
         deskMenuItem.isHidden = true
         menu.addItem(deskMenuItem)
 
+        sittingMenuItem = NSMenuItem(title: L("sitting.menu.title"), action: nil, keyEquivalent: "")
+        let sittingMenu = NSMenu()
+        sittingCurrentItem = addSittingInfo(L("sitting.menu.current", "00:00"), to: sittingMenu)
+        sittingRemainingItem = addSittingInfo(L("sitting.menu.remaining", "45:00"), to: sittingMenu)
+        sittingTodayItem = addSittingInfo(L("sitting.menu.today", "00:00"), to: sittingMenu)
+        sittingLongestItem = addSittingInfo(L("sitting.menu.longest", "--:--:--"), to: sittingMenu)
+        sittingRestItem = addSittingInfo(L("sitting.menu.restCount", 0), to: sittingMenu)
+        sittingStatusItem = addSittingInfo(L("sitting.menu.status.unknown"), to: sittingMenu)
+        sittingMenu.addItem(.separator())
+        sittingToggleItem = NSMenuItem(
+            title: L("sitting.menu.enabled"), action: #selector(handleSittingToggle), keyEquivalent: "")
+        sittingToggleItem.target = self
+        sittingToggleItem.state = .on
+        sittingMenu.addItem(sittingToggleItem)
+        sittingConfirmItem = NSMenuItem(
+            title: L("sitting.menu.startRest"), action: #selector(handleSittingConfirmRest), keyEquivalent: "")
+        sittingConfirmItem.target = self
+        sittingMenu.addItem(sittingConfirmItem)
+        for duration in [5.0, 10.0] {
+            let item = NSMenuItem(
+                title: L("sitting.menu.snooze", Int(duration)),
+                action: #selector(handleSittingSnooze(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = duration * 60
+            sittingMenu.addItem(item)
+        }
+        sittingIntervalMenuItem = NSMenuItem(title: L("sitting.menu.interval"), action: nil, keyEquivalent: "")
+        let intervalMenu = NSMenu()
+        for minutes in [30.0, 45.0, 60.0, 90.0] {
+            let item = NSMenuItem(
+                title: L("sitting.menu.minutes", Int(minutes)),
+                action: #selector(handleSittingInterval(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = minutes * 60
+            intervalMenu.addItem(item)
+        }
+        sittingIntervalMenuItem.submenu = intervalMenu
+        sittingMenu.addItem(sittingIntervalMenuItem)
+        sittingMenuItem.submenu = sittingMenu
+        menu.addItem(sittingMenuItem)
+
         // Recalibrate
         recalibrateMenuItem = NSMenuItem(
             title: L("menu.recalibrate"), action: #selector(handleRecalibrate), keyEquivalent: "r")
@@ -111,7 +166,7 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
         settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: L("menu.settings"))
         menu.addItem(settingsItem)
 
-        #if !APP_STORE
+        #if !APP_STORE && !PERSONAL_BUILD
             // Check for Updates (direct-distribution builds only; the App Store
             // delivers updates for Mac App Store installs)
             let updatesItem = NSMenuItem(
@@ -179,6 +234,45 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
     }
 
     private var isSetUp: Bool { statusMenuItem != nil }
+
+    private func addSittingInfo(_ title: String, to menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        menu.addItem(item)
+        return item
+    }
+
+    func updateSittingStatus(_ status: SittingDisplayState) {
+        guard isSetUp else { return }
+        sittingCurrentItem.title = L("sitting.menu.current", SittingDisplayState.formatDuration(status.cycleSeconds))
+        sittingRemainingItem.title = L(
+            "sitting.menu.remaining", SittingDisplayState.formatDuration(status.secondsUntilReminder))
+        sittingTodayItem.title = L("sitting.menu.today", SittingDisplayState.formatDuration(status.todaySeconds))
+        sittingLongestItem.title = L(
+            "sitting.menu.longest",
+            status.todayLongestContinuousSeconds.map(SittingDisplayState.formatDuration) ?? "--:--:--")
+        sittingRestItem.title = L("sitting.menu.restCount", status.todayRestCount)
+        sittingToggleItem.state = status.isEnabled ? .on : .off
+        sittingConfirmItem.title = L(status.isResting ? "sitting.menu.endRest" : "sitting.menu.startRest")
+        sittingConfirmItem.isEnabled = status.isEnabled || status.isResting
+        if status.isResting, let remaining = status.restTargetRemainingSeconds {
+            sittingStatusItem.title =
+                remaining > 0
+                ? L("sitting.restTarget.remaining", SittingDisplayState.formatDuration(ceil(remaining)))
+                : L("sitting.restTarget.complete")
+        } else {
+            sittingStatusItem.title = L(status.statusLocalizationKey)
+        }
+    }
+
+    func updateSittingSettings(_ settings: SittingSettings) {
+        guard isSetUp else { return }
+        for item in sittingIntervalMenuItem.submenu?.items ?? [] {
+            if let duration = item.representedObject as? TimeInterval {
+                item.state = abs(duration - settings.reminderInterval) < 1 ? .on : .off
+            }
+        }
+    }
 
     func updateStatus(text: String, icon: MenuBarIcon) {
         guard isSetUp else { return }
@@ -262,7 +356,21 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
         onQuit?()
     }
 
-    #if !APP_STORE
+    @objc private func handleSittingToggle() { onSittingToggle?() }
+
+    @objc private func handleSittingConfirmRest() { onSittingConfirmRest?() }
+
+    @objc private func handleSittingSnooze(_ sender: NSMenuItem) {
+        guard let duration = sender.representedObject as? TimeInterval else { return }
+        onSittingSnooze?(duration)
+    }
+
+    @objc private func handleSittingInterval(_ sender: NSMenuItem) {
+        guard let duration = sender.representedObject as? TimeInterval else { return }
+        onSittingIntervalChange?(duration)
+    }
+
+    #if !APP_STORE && !PERSONAL_BUILD
         @objc private func handleCheckForUpdates() {
             onCheckForUpdates?()
         }

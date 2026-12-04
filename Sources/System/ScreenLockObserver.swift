@@ -7,6 +7,11 @@ final class ScreenLockObserver {
     private var unlockObserver: NSObjectProtocol?
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
+    private var systemSleepObserver: NSObjectProtocol?
+    private var systemWakeObserver: NSObjectProtocol?
+    private var isLocked = false
+    private var isScreenAsleep = false
+    private var isSystemAsleep = false
 
     var onScreenLocked: (() -> Void)?
     var onScreenUnlocked: (() -> Void)?
@@ -27,7 +32,7 @@ final class ScreenLockObserver {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.onScreenLocked?()
+            self?.updateActivity(isLocked: true)
         }
 
         unlockObserver = dnc.addObserver(
@@ -35,7 +40,7 @@ final class ScreenLockObserver {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.onScreenUnlocked?()
+            self?.updateActivity(isLocked: false, alwaysNotifyUnlock: true)
         }
 
         // Screen sleep/wake: handles cases where the display sleeps without
@@ -47,7 +52,7 @@ final class ScreenLockObserver {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.onScreenLocked?()
+            self?.updateActivity(isScreenAsleep: true)
         }
 
         wakeObserver = wnc.addObserver(
@@ -55,7 +60,41 @@ final class ScreenLockObserver {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.onScreenUnlocked?()
+            self?.updateActivity(isScreenAsleep: false)
+        }
+
+        systemSleepObserver = wnc.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.updateActivity(isSystemAsleep: true)
+        }
+
+        systemWakeObserver = wnc.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.updateActivity(isSystemAsleep: false)
+        }
+    }
+
+    private func updateActivity(
+        isLocked: Bool? = nil,
+        isScreenAsleep: Bool? = nil,
+        isSystemAsleep: Bool? = nil,
+        alwaysNotifyUnlock: Bool = false
+    ) {
+        let wasInactive = self.isLocked || self.isScreenAsleep || self.isSystemAsleep
+        if let isLocked { self.isLocked = isLocked }
+        if let isScreenAsleep { self.isScreenAsleep = isScreenAsleep }
+        if let isSystemAsleep { self.isSystemAsleep = isSystemAsleep }
+        let isInactive = self.isLocked || self.isScreenAsleep || self.isSystemAsleep
+        if !wasInactive && isInactive {
+            onScreenLocked?()
+        } else if !isInactive && (wasInactive || alwaysNotifyUnlock) {
+            onScreenUnlocked?()
         }
     }
 
@@ -83,6 +122,17 @@ final class ScreenLockObserver {
             wnc.removeObserver(observer)
             wakeObserver = nil
         }
+        if let observer = systemSleepObserver {
+            wnc.removeObserver(observer)
+            systemSleepObserver = nil
+        }
+        if let observer = systemWakeObserver {
+            wnc.removeObserver(observer)
+            systemWakeObserver = nil
+        }
+        isLocked = false
+        isScreenAsleep = false
+        isSystemAsleep = false
     }
 
     deinit {

@@ -129,12 +129,22 @@ class CameraPostureDetector: NSObject, PostureDetector {
     private var isCurrentlySlouching = false
 
     // Frame throttling
-    private var lastFrameTime: Date = .distantPast
+    private var lastFrameUptime: TimeInterval?
     var baseFrameInterval: TimeInterval = 0.25  // Configured frame interval (e.g., from detection mode)
 
     /// Actual frame interval - faster when slouching for quicker recovery detection
     private var frameInterval: TimeInterval {
         isCurrentlySlouching ? 0.1 : baseFrameInterval
+    }
+
+    func shouldProcessFrame(at uptime: TimeInterval) -> Bool {
+        if let lastFrameUptime, uptime >= lastFrameUptime,
+            uptime - lastFrameUptime < frameInterval
+        {
+            return false
+        }
+        lastFrameUptime = uptime
+        return true
     }
 
     // MARK: - Away Detection
@@ -143,6 +153,9 @@ class CameraPostureDetector: NSObject, PostureDetector {
     private var consecutiveNoDetectionFrames = 0
     private let awayFrameThreshold = 15
     var onAwayStateChange: ((Bool) -> Void)?
+    /// Independent of blurWhenAway; delivered on the main queue for the sitting feature.
+    var onPresenceObservation: ((Bool, CGPoint?, TimeInterval) -> Void)?
+    private var latestSeatPoint: CGPoint?
     private var isAway = false
 
     private func cameraAuthorizationStatus() -> AVAuthorizationStatus {
@@ -490,46 +503,70 @@ extension CameraPostureDetector {
 
     // MARK: - Frame Processing
 
-    private func processFrame(_ pixelBuffer: CVPixelBuffer) {
+    private func processFrame(_ pixelBuffer: CVPixelBuffer) -> Bool {
+        latestSeatPoint = nil
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
-
-        let bodyRequest = VNDetectHumanBodyPoseRequest { [weak self] request, _ in
-            if let results = request.results as? [VNHumanBodyPoseObservation], let body = results.first {
-                self?.analyzeBodyPose(body)
-            } else {
-                self?.tryFaceDetection(pixelBuffer: pixelBuffer)
-            }
-        }
-
+        let bodyRequest = VNDetectHumanBodyPoseRequest()
         do {
             try handler.perform([bodyRequest])
         } catch {
-            tryFaceDetection(pixelBuffer: pixelBuffer)
+            return tryFaceDetection(pixelBuffer: pixelBuffer)
         }
+        if let body = bodyRequest.results?.first, reliableBodyJointCount(body) >= 2 {
+            if !analyzeBodyPose(body) {
+                // A body can be visible while its nose is occluded. Keep the
+                // presence signal, but try the face path for posture readings.
+                _ = tryFaceDetection(pixelBuffer: pixelBuffer, bodyAlreadyDetected: true)
+            }
+            return true
+        }
+        return tryFaceDetection(pixelBuffer: pixelBuffer)
     }
 
-    private func analyzeBodyPose(_ body: VNHumanBodyPoseObservation) {
+    private func reliableBodyJointCount(_ body: VNHumanBodyPoseObservation) -> Int {
+        // A body observation alone can be a false positive in an empty room.
+        // Require two visible torso joints; the face path below still accepts
+        // users whose shoulders are outside the camera frame.
+        let torsoJoints: [VNHumanBodyPoseObservation.JointName] = [
+            .neck, .leftShoulder, .rightShoulder, .root, .leftHip, .rightHip,
+        ]
+        let visibleJointCount = torsoJoints.reduce(0) { count, joint in
+            guard let point = try? body.recognizedPoint(joint), point.confidence > 0.3 else {
+                return count
+            }
+            return count + 1
+        }
+        return visibleJointCount
+    }
+
+    private func analyzeBodyPose(_ body: VNHumanBodyPoseObservation) -> Bool {
         guard let nose = try? body.recognizedPoint(.nose), nose.confidence > 0.3 else {
-            return
+            return false
         }
 
         consecutiveNoDetectionFrames = 0
+        latestSeatPoint = nose.location
         handleDetection(noseY: nose.location.y)
+        return true
     }
 
-    private func tryFaceDetection(pixelBuffer: CVPixelBuffer) {
+    private func tryFaceDetection(pixelBuffer: CVPixelBuffer, bodyAlreadyDetected: Bool = false) -> Bool {
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
-
-        let faceRequest = VNDetectFaceRectanglesRequest { [weak self] request, _ in
-            if let results = request.results as? [VNFaceObservation], let face = results.first {
-                self?.consecutiveNoDetectionFrames = 0
-                self?.handleDetection(noseY: face.boundingBox.midY, faceWidth: face.boundingBox.width)
-            } else {
-                self?.handleNoDetection()
-            }
+        let faceRequest = VNDetectFaceRectanglesRequest()
+        do {
+            try handler.perform([faceRequest])
+        } catch {
+            if !bodyAlreadyDetected { handleNoDetection() }
+            return false
         }
-
-        try? handler.perform([faceRequest])
+        if let face = faceRequest.results?.first {
+            consecutiveNoDetectionFrames = 0
+            latestSeatPoint = CGPoint(x: face.boundingBox.midX, y: face.boundingBox.midY)
+            handleDetection(noseY: face.boundingBox.midY, faceWidth: face.boundingBox.width)
+            return true
+        }
+        if !bodyAlreadyDetected { handleNoDetection() }
+        return false
     }
 
     private func handleDetection(noseY: CGFloat, faceWidth: CGFloat? = nil) {
@@ -645,12 +682,16 @@ extension CameraPostureDetector: AVCaptureVideoDataOutputSampleBufferDelegate {
     ) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-        let now = Date()
-        guard now.timeIntervalSince(lastFrameTime) >= frameInterval else { return }
-        lastFrameTime = now
+        guard shouldProcessFrame(at: ProcessInfo.processInfo.systemUptime) else { return }
 
-        autoreleasepool {
+        let detected = autoreleasepool {
             processFrame(pixelBuffer)
+        }
+        let seatPoint = latestSeatPoint
+        let observationUptime = ProcessInfo.processInfo.systemUptime
+        DispatchQueue.main.async {
+            guard output === self.videoOutput else { return }
+            self.onPresenceObservation?(detected, seatPoint, observationUptime)
         }
 
         // Vision runs synchronously, so position data from this frame is already stored

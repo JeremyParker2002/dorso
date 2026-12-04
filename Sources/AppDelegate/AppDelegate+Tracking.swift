@@ -31,6 +31,7 @@ extension AppDelegate {
         } else if oldTrackingState.manualSource != newTrackingState.manualSource {
             syncDetectorToState()
         }
+        syncSittingContext()
     }
 
     private func handleStateTransition(from oldState: AppState, to newState: AppState) {
@@ -153,6 +154,15 @@ extension AppDelegate {
         cameraDetector.onAwayStateChange = { [weak self] isAway in
             Task { @MainActor in
                 await self?.handleAwayStateChange(isAway)
+            }
+        }
+        cameraDetector.onPresenceObservation = { [weak self] detected, seatPoint, uptime in
+            // CameraPostureDetector invokes this callback on the main queue,
+            // immediately after validating the capture output. Do not enqueue
+            // another task: a stopped session could otherwise deliver a stale
+            // observation after a newer session has started.
+            MainActor.assumeIsolated {
+                self?.handlePresenceObservation(detected: detected, seatPoint: seatPoint, uptime: uptime)
             }
         }
 

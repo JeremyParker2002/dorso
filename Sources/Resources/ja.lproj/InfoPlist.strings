@@ -1,5 +1,5 @@
 /* Info.plist localized strings */
 
-"NSCameraUsageDescription" = "Dorso は姿勢を監視し、猫背になった時に画面をぼかすためにカメラへのアクセスが必要です。";
+"NSCameraUsageDescription" = "Dorso はこの Mac 上でカメラ映像を処理し、姿勢の監視と休憩リマインダーのための在席判定を行います。映像の保存やアップロードはしません。";
 "NSMotionUsageDescription" = "Dorso は AirPods を使用して姿勢を監視するためにモーションデータへのアクセスが必要です。";
 "NSBluetoothAlwaysUsageDescription" = "Dorso は頭の動きを追跡するためにペアリングされた AirPods を検出するのに Bluetooth を使用します。";

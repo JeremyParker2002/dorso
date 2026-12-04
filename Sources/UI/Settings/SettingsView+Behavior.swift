@@ -65,15 +65,17 @@ extension SettingsView {
 
                 #if !APP_STORE
                     HStack(spacing: 0) {
-                        CompactToggle(
-                            title: L("settings.autoUpdates"),
-                            helpText: L("settings.autoUpdates.help"),
-                            isOn: $autoCheckForUpdates
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onChange(of: autoCheckForUpdates) { newValue in
-                            appDelegate.updaterManager?.automaticallyChecksForUpdates = newValue
-                        }
+                        #if !PERSONAL_BUILD
+                            CompactToggle(
+                                title: L("settings.autoUpdates"),
+                                helpText: L("settings.autoUpdates.help"),
+                                isOn: $autoCheckForUpdates
+                            )
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .onChange(of: autoCheckForUpdates) { newValue in
+                                appDelegate.updaterManager?.automaticallyChecksForUpdates = newValue
+                            }
+                        #endif
 
                         CompactToggle(
                             title: L("settings.compatibilityMode"),

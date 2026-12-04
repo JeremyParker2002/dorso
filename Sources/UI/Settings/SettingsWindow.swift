@@ -18,6 +18,15 @@ struct SettingsView: View {
     @State var showInDock: Bool
     @State var pauseOnTheGo: Bool
     @State var pauseOnBattery: Bool
+    @State var sittingEnabled: Bool
+    @State var sittingIntervalMinutes: Int
+    @State var sittingIntervalInput: String
+    @FocusState var sittingIntervalInputFocused: Bool
+    @State var sittingAwayResetMinutes: Int
+    @State var sittingDetailsExpanded = false
+    @State var sittingSoundEnabled: Bool
+    @State var sittingNotificationsEnabled: Bool
+    @State var sittingBlurOnReminder: Bool
     @State var useCompatibilityMode: Bool
     @State var useFullScreenOverlay: Bool
     @State var availableCameras: [(id: String, name: String)]
@@ -27,7 +36,7 @@ struct SettingsView: View {
     @State var warningOnsetDelay: Double
     @State var launchAtLogin: Bool
     @State var appAppearance: AppAppearance
-    #if !APP_STORE
+    #if !APP_STORE && !PERSONAL_BUILD
         @State var autoCheckForUpdates: Bool
     #endif
     @State var toggleShortcutEnabled: Bool
@@ -104,6 +113,14 @@ struct SettingsView: View {
         _showInDock = State(initialValue: appDelegate.showInDock)
         _pauseOnTheGo = State(initialValue: appDelegate.pauseOnTheGo)
         _pauseOnBattery = State(initialValue: appDelegate.pauseOnBattery)
+        let sittingSettings = appDelegate.sittingSettings
+        _sittingEnabled = State(initialValue: sittingSettings.isEnabled)
+        _sittingIntervalMinutes = State(initialValue: Int(sittingSettings.reminderInterval / 60))
+        _sittingIntervalInput = State(initialValue: String(Int(sittingSettings.reminderInterval / 60)))
+        _sittingAwayResetMinutes = State(initialValue: Int(sittingSettings.longAwayResetInterval / 60))
+        _sittingSoundEnabled = State(initialValue: sittingSettings.soundEnabled)
+        _sittingNotificationsEnabled = State(initialValue: sittingSettings.notificationsEnabled)
+        _sittingBlurOnReminder = State(initialValue: sittingSettings.blurOnReminder)
         _useCompatibilityMode = State(initialValue: appDelegate.useCompatibilityMode)
         _useFullScreenOverlay = State(initialValue: appDelegate.useFullScreenOverlay)
         _availableCameras = State(initialValue: cameraList)
@@ -112,7 +129,7 @@ struct SettingsView: View {
         _warningOnsetDelay = State(initialValue: profileWarningOnsetDelay)
         _launchAtLogin = State(initialValue: SMAppService.mainApp.status == .enabled)
         _appAppearance = State(initialValue: appDelegate.appAppearance)
-        #if !APP_STORE
+        #if !APP_STORE && !PERSONAL_BUILD
             _autoCheckForUpdates = State(
                 initialValue: appDelegate.updaterManager?.automaticallyChecksForUpdates ?? false)
         #endif
@@ -140,6 +157,7 @@ struct SettingsView: View {
             VStack(spacing: 10) {
                 trackingCard
                 responseCard
+                sittingCard
                 behaviorCard
             }
         }
@@ -208,6 +226,7 @@ struct SettingsView: View {
             Text(L("desk.deleteMessage"))
         }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            syncSittingSettingsFromApp()
             if trackingModeSelection == .automatic || trackingSource == .airpods {
                 airPodsConnected = appDelegate.airPodsDetector.isBluetoothConnected
             }

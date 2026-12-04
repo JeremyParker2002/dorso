@@ -4,6 +4,16 @@ import XCTest
 @testable import DorsoCore
 
 final class CameraPostureDetectorTests: XCTestCase {
+    func testFrameThrottlingUsesMonotonicUptime() {
+        let detector = CameraPostureDetector()
+        detector.baseFrameInterval = 0.25
+
+        XCTAssertTrue(detector.shouldProcessFrame(at: 10))
+        XCTAssertFalse(detector.shouldProcessFrame(at: 10.1))
+        XCTAssertTrue(detector.shouldProcessFrame(at: 10.25))
+        XCTAssertFalse(detector.shouldProcessFrame(at: 10.3))
+        XCTAssertTrue(detector.shouldProcessFrame(at: 10.5))
+    }
 
     // MARK: - createCalibrationData: Valid Samples
 

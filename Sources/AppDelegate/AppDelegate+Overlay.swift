@@ -111,17 +111,19 @@ extension AppDelegate {
 
     func updateBlur() {
         let privacyBlurIntensity: CGFloat = isCurrentlyAway ? 1.0 : 0.0
+        let reminderBlurIntensity: CGFloat = sittingState.isReminderBlurActive ? 1.0 : 0.0
+        let nonPostureBlurIntensity = max(privacyBlurIntensity, reminderBlurIntensity)
 
         switch activeWarningMode {
         case .blur:
-            let combinedIntensity = max(privacyBlurIntensity, postureWarningIntensity)
+            let combinedIntensity = max(nonPostureBlurIntensity, postureWarningIntensity)
             targetBlurRadius = Int32(combinedIntensity * 64)
             warningOverlayManager.targetIntensity = 0
         case .none:
-            targetBlurRadius = Int32(privacyBlurIntensity * 64)
+            targetBlurRadius = Int32(nonPostureBlurIntensity * 64)
             warningOverlayManager.targetIntensity = 0
         case .glow, .border, .solid:
-            targetBlurRadius = Int32(privacyBlurIntensity * 64)
+            targetBlurRadius = Int32(nonPostureBlurIntensity * 64)
             warningOverlayManager.targetIntensity = postureWarningIntensity
         }
 
@@ -129,6 +131,10 @@ extension AppDelegate {
         let blurNeedsUpdate = currentBlurRadius != targetBlurRadius
         let overlayNeedsUpdate = warningOverlayManager.currentIntensity != warningOverlayManager.targetIntensity
         guard blurNeedsUpdate || overlayNeedsUpdate else { return }
+
+        if currentBlurRadius == 0 && targetBlurRadius > 0 {
+            sendSittingAction(.blurEvent(SittingTime(uptime: ProcessInfo.processInfo.systemUptime, date: Date())))
+        }
 
         warningOverlayManager.updateWarning()
 
