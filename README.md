@@ -1,247 +1,43 @@
-# [Dorso](https://dorso.app/)
+# Dorso：姿势与久坐提醒（个人 Fork）
 
-**A macOS app that blurs your screen when you slouch.**
+这是基于 [tldev/dorso](https://github.com/tldev/dorso) 的个人 macOS 版本。原项目使用摄像头或兼容 AirPods 的运动传感器检测姿势，在驼背时模糊屏幕；这个 fork 的 [`feature/sitting-reminder` 分支](https://github.com/JeremyParker2002/dorso/tree/feature/sitting-reminder)在保留原有功能的基础上，增加了**久坐提醒、休息计时和每日在场记录**。默认 `main` 分支仍是上游基础版本。
 
-Dorso monitors your posture in real-time using either your Mac's camera or AirPods motion sensors. When it detects that you're slouching, it progressively blurs your screen to remind you to sit up straight. Maintain good posture, and the blur clears instantly.
+> **项目状态：**供个人使用的开发版本。尚未制作经过 Developer ID 签名和公证的安装包，也未完成完整的实机验收。上游 Dorso 的 App Store、Homebrew 和 Release 下载不包含这里新增的久坐功能。
 
-[![Download on the App Store](https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us?releaseDate=1769990400)](https://apps.apple.com/us/app/posturr-posture-monitor/id6758276540?mt=12)
+This is a personal fork of [Dorso](https://github.com/tldev/dorso) with camera-based sitting reminders, break tracking, and a readable daily presence history. It is currently a local development build, not an official release.
 
-[![Download Latest Release](https://img.shields.io/github/v/release/tldev/dorso?style=for-the-badge&logo=apple&label=Download&color=007AFF)](https://github.com/tldev/dorso/releases/latest)
-[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/6Ufy2SnXDW)
+## 这个 fork 增加了什么
 
-**Join our Discord** to share feedback, get help, suggest features, and connect with other Dorso users!
+- **有效在场计时：**仅在摄像头跟踪可用且稳定识别到人体或人脸时累计。识别中断、离开、锁屏或暂停跟踪时停止累计；默认累计 45 分钟后提醒。
+- **休息提醒：**弹出面板、可选提示音，以及可选的到期屏幕模糊。可开始休息或延迟 5／10 分钟；休息面板显示建议 5 分钟倒计时。
+- **离座处理：**短暂离开只暂停本轮计时，返回后继续。到期提醒后未点“开始休息”而连续确认离开满 5 分钟，可自动记一次休息。手动休息可结束；符合稳定离开和返回条件时也可自动结束。摄像头无法确认是否本人或是否真的坐下。
+- **每日记录：**查看有效在场的时段与累计时长、确认离开和休息时间、姿势提醒次数、屏幕开始模糊次数，以及今日首段可确认的开始时间。旧数据没有时间段时不会反推开始时刻。
+- **昨日回顾：**每天早晨第一次弹出久坐提醒时，显示昨日累计在场、最长连续记录和提醒次数，并建议今天在提醒后起身活动约 5 分钟。
 
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/de02c78b-c6c4-4ddc-9650-320e7267921a" width="640" autoplay loop muted playsinline>
-    Dorso demo: slouching triggers screen blur, good posture keeps it clear
-  </video>
-</p>
+原有姿势检测、屏幕模糊、菜单栏控制、多显示器支持和 AirPods 跟踪代码保留。**久坐计时目前只在摄像头模式工作**；AirPods 模式无法判断是否在电脑前，会暂停久坐计时。具体操作、规则和未完成的验收见[久坐提醒使用与验收记录](https://github.com/JeremyParker2002/dorso/blob/feature/sitting-reminder/docs/SITTING_REMINDER.md)。
 
-## Screenshots
+## 使用边界
 
-<p align="center">
-  <img src="assets/dorso_onboarding.png" width="320" alt="Onboarding - Choose Tracking Method">
-  <img src="assets/dorso_settings.png" width="400" alt="Settings">
-</p>
+摄像头识别的是画面中的人体或人脸，不能证明识别到的是使用者，也不能证明人在座位上或姿势正确。因此“在场时间”是估计的**在电脑前时间**，不是精确坐姿或健康诊断。遮挡、逆光、其他人进入画面或摄像头中断都可能造成误判。
 
-<p align="center">
-  <img src="assets/dorso_menubar.png" width="280" alt="Menu Bar">
-  <img src="assets/dorso_analytics.png" width="400" alt="Analytics Dashboard">
-</p>
+摄像头画面只在本机内存中处理，不保存或上传。久坐统计和设置保存在 `~/Library/Application Support/Dorso/sitting.json`；删除应用本身不会自动删除这份本地数据。更多说明见[隐私说明](https://github.com/JeremyParker2002/dorso/blob/feature/sitting-reminder/PRIVACY.md)。
 
-## Features
+## 从源码构建个人版
 
-- **Two tracking methods** - Use your camera (Vision framework) or AirPods motion sensors
-- **AirPods motion tracking** - Track posture without camera using AirPods Pro, Max, or 3rd gen+ (macOS 14+)
-- **Progressive screen blur** - Gentle visual reminder that intensifies with worse posture
-- **Menu bar controls** - Easy access to settings, calibration, and status from the menu bar
-- **Multi-display support** - Works across all connected monitors
-- **Privacy-focused** - All processing happens locally on your Mac
-- **Lightweight** - Runs as a background app with minimal resource usage
-- **Optional Dock visibility** - Show in Dock and Cmd+Tab app switcher when preferred
-- **No account required** - No signup, no cloud, no tracking
-
-## Installation
-
-### Homebrew (Recommended)
+需要 macOS 13 或更新版本、Xcode 或 Xcode Command Line Tools。以下命令构建供本机测试的应用：
 
 ```bash
-brew install dorso
-```
-
-### Manual Download
-
-1. Download the latest `Dorso-vX.X.X.dmg` or `.zip` from the [Releases](../../releases) page
-2. Open the DMG and drag `Dorso.app` to your Applications folder
-3. Launch normally - no Gatekeeper warnings (app is signed and notarized)
-
-### Permissions
-
-**Camera Mode:** Requires camera access. When you first launch the app, macOS will ask for permission.
-
-**AirPods Mode:** Requires Motion & Fitness Activity permission (macOS 14+). This allows the app to read head motion data from your AirPods.
-
-If you accidentally denied permission, you can grant it later in **System Settings** > **Privacy & Security** > **Camera** or **Motion & Fitness Activity**.
-
-## Usage
-
-Once launched, Dorso appears in your menu bar with a person icon. The app continuously monitors your posture and applies screen blur when slouching is detected.
-
-### Menu Bar Controls
-
-Click the menu bar icon to access:
-
-- **Status** - Shows current state (Monitoring, Slouching, Good Posture, etc.)
-- **Enabled** - Toggle posture monitoring on/off
-- **Recalibrate** - Reset your baseline posture (sit up straight, then click)
-- **Settings** - Open the settings window to configure all options
-- **Quit** - Exit the application
-
-### Settings Window
-
-The Settings window (accessible from the menu bar) provides:
-
-- **Sensitivity** - Adjust how sensitive the slouch detection is (5 levels from Low to Very High)
-- **Dead Zone** - Set the tolerance before blur kicks in (5 levels from None to Very Large)
-- **Blur when away** - Blur screen when you step away from camera
-- **Show in dock** - Show app in Dock and Cmd+Tab app switcher
-- **Pause on the go** - Auto-pause when laptop display becomes the only screen
-- **Compatibility mode** - Use public macOS APIs for blur (try this if blur doesn't appear)
-
-### Tips for Best Results
-
-- Position your camera at eye level when possible
-- Ensure adequate lighting on your face
-- Sit at a consistent distance from your screen
-- The app works best when your shoulders are visible
-
-## How It Works
-
-Dorso offers two tracking methods:
-
-### Camera Mode
-Uses Apple's Vision framework to detect body pose landmarks:
-- **Body Pose Detection**: Tracks nose and head position
-- **Face Detection Fallback**: When full body isn't visible, tracks face position
-- **Posture Analysis**: Measures vertical head position against your calibrated baseline
-
-### AirPods Mode
-Uses motion sensors in compatible AirPods (Pro, Max, 3rd gen+):
-- **Head Tilt Detection**: Tracks pitch angle of your head
-- **No Camera Required**: Works without any camera access
-- **Automatic Pause**: Pauses when AirPods are removed from ears
-
-The screen blur uses macOS's private CoreGraphics API by default for efficient, system-level blur. If the blur doesn't appear on your system, enable **Compatibility Mode** from settings to use `NSVisualEffectView` instead.
-
-## Building from Source
-
-### Requirements
-
-- macOS 13.0 (Ventura) or later
-- Xcode Command Line Tools (`xcode-select --install`)
-
-### Build
-
-```bash
-git clone https://github.com/tldev/dorso.git
+git clone https://github.com/JeremyParker2002/dorso.git
 cd dorso
-./build.sh
+git switch feature/sitting-reminder
+DORSO_BUILD_DIR=/tmp/dorso-dev-build ./build.sh --dev
+open /tmp/dorso-dev-build/Dorso.app
 ```
 
-The built app will be in `build/Dorso.app`.
+开发包使用本地 ad hoc 签名，Bundle ID 为 `com.jeremyparker2002.dorso`，不包含上游的自动更新组件。它没有经过 Developer ID 签名、公证或 App Sandbox 验证；系统通知在当前临时签名下也未通过实机授权测试。请勿将此构建视为已发布的安装包。
 
-### Build Options
+项目测试可运行 `swift test`。本 fork 的功能与实现约定见 [AGENTS.md](https://github.com/JeremyParker2002/dorso/blob/feature/sitting-reminder/AGENTS.md) 和[模块接口](https://github.com/JeremyParker2002/dorso/blob/feature/sitting-reminder/docs/SITTING_REMINDER_INTERFACE.md)。
 
-```bash
-# Standard build
-./build.sh
+## 与上游的关系
 
-# Build with release archive (.zip)
-./build.sh --release
-```
-
-### Manual Build
-
-```bash
-swiftc -O \
-    -framework AppKit \
-    -framework AVFoundation \
-    -framework Vision \
-    -framework CoreImage \
-    -o Dorso \
-    Sources/*.swift
-```
-
-## Known Limitations
-
-- **Camera mode**: Requires a working camera with adequate lighting and clear view of upper body/face
-- **AirPods mode**: Requires macOS 14.0+ and compatible AirPods (Pro, Max, or 3rd generation+)
-
-## Command Interface
-
-Dorso exposes a file-based command interface for external control:
-
-| Command | Description |
-|---------|-------------|
-| `capture` | Take a photo and analyze pose |
-| `blur <0-64>` | Set blur level manually |
-| `quit` | Exit the application |
-
-Write commands to `/tmp/dorso-command`. Responses appear in `/tmp/dorso-response`.
-
-## System Requirements
-
-- macOS 13.0 (Ventura) or later
-- Camera (built-in or external)
-- Approximately 10MB disk space
-
-## Privacy
-
-Dorso processes all video data locally on your Mac. No images or data are ever sent to external servers. The camera feed is used solely for posture detection and is never stored or transmitted.
-
-## License
-
-MIT License - see [LICENSE](LICENSE) for details.
-
-## Project Structure
-
-```
-dorso/
-├── Sources/
-│   ├── main.swift                  # App entry point
-│   ├── AppDelegate.swift           # Main app coordinator and state machine
-│   ├── PostureDetector.swift       # Protocol for posture detection methods
-│   ├── CameraPostureDetector.swift # Camera-based detection (Vision framework)
-│   ├── AirPodsPostureDetector.swift # AirPods motion-based detection
-│   ├── Models.swift                # Shared types (settings keys, profile data, app state)
-│   ├── Persistence.swift           # Settings and profile storage
-│   ├── DisplayManager.swift        # Display detection and configuration
-│   ├── MenuBar.swift               # Menu bar setup and management
-│   ├── SettingsWindow.swift        # SwiftUI settings window
-│   ├── OnboardingWindow.swift      # Tracking method selection UI
-│   ├── CalibrationWindow.swift     # Calibration UI
-│   └── BlurOverlay.swift           # Screen blur overlay management
-├── build.sh                        # Build script
-├── release.sh                      # Release automation
-└── AppIcon.icns                    # App icon
-```
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit issues and pull requests.
-
-## Acknowledgments
-
-- Built with Apple's Vision framework for body pose detection
-- Uses private CoreGraphics API for blur, with NSVisualEffectView fallback
-- Inspired by the need for better posture during long coding sessions
-
-## Linux version
-
-Want this on Linux? See [postured](https://github.com/vadi2/postured) or [dorso-linux](https://github.com/Gheop/dorso-linux).
-
-### Contributors
-
-- [@kimik-hyum](https://github.com/kimik-hyum) - AirPods motion tracking, forward-head posture detection
-- [@wklm](https://github.com/wklm) - Compatibility mode implementation
-- [@cam-br0wn](https://github.com/cam-br0wn) - Dock/App Switcher visibility toggle
-- [@einsteinx2](https://github.com/einsteinx2) - SwiftPM/Xcode support
-- [@ssisk](https://github.com/ssisk) - Screen lock pause feature suggestion
-- [@gcanyon](https://github.com/gcanyon) - Warning onset delay feature suggestion
-- [@javabudd](https://github.com/javabudd) - Analytics dashboard
-- [@danielroek](https://github.com/danielroek) - "None" warning style option
-- [@claaslange](https://github.com/claaslange) - Camera compatibility issue with professional cameras
-- [@lucapericlp](https://github.com/lucapericlp) - Settings profiles feature
-- [@DengNaichen](https://github.com/DengNaichen) - Sleep/wake camera detection fix
-- [@Shadow1363](https://github.com/Shadow1363) - Auto-update feature suggestion
-- [@Shadow1363](https://github.com/Shadow1363) - Camera-active-while-disabled bug report and reproduction details
-- [@bradystroud](https://github.com/bradystroud) - Automatic source switching feature suggestion
-- [@emmanuelprecieuxargent](https://github.com/emmanuelprecieuxargent) - Improved French and Spanish translations
-- [@shencangsheng](https://github.com/shencangsheng) - AirPods 4 compatibility detection report
-- [@zhouyeyu](https://github.com/zhouyeyu) - Initial fix for warning overlays and calibration over fullscreen apps
-- [@mattwaler](https://github.com/mattwaler) - Full screen effects toggle
-- [@wensiet](https://github.com/wensiet) - Cmd+Tab visibility bug report and initial fix
-- [@MitchTalmadge](https://github.com/MitchTalmadge) - Pause on battery feature suggestion
-- [@ArnaudDerosin](https://github.com/ArnaudDerosin) - Fix for calibration starting before the camera is ready
-- [@LucaL1fe](https://github.com/LucaL1fe) - Desks and timed pause feature suggestions
-- [@aliafshany](https://github.com/aliafshany) - Persian translation and right-to-left keycap hints
+此仓库是个人 fork，新增的久坐功能不代表上游 Dorso 的官方计划、质量保证或支持承诺。原项目、原有功能和历史版本说明请见 [tldev/dorso](https://github.com/tldev/dorso)；本 fork 的改动见 [CHANGELOG.md](https://github.com/JeremyParker2002/dorso/blob/feature/sitting-reminder/CHANGELOG.md)。本项目沿用 [MIT License](LICENSE)。
