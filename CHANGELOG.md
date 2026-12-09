@@ -5,6 +5,19 @@ All notable changes to Dorso will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Personal fork — unreleased
+
+The changes below belong to this personal fork and are not part of an upstream Dorso release.
+
+### Added
+- Camera-based sitting reminders with a suggested five-minute break, snooze controls, optional sound and blur, and cautious automatic break handling
+- Readable daily presence, away, break, posture reminder, and blur-start history, plus a previous-day summary on the first morning reminder
+
+### Changed
+- Separate bundle ID for local builds and no bundled Sparkle updater or upstream update feed
+- Reduced posture recovery sampling in balanced and performance modes to limit sustained CPU use; startup CPU spikes remain under investigation
+- README and privacy documentation now distinguish this fork from upstream downloads and releases
+
 ## [1.17.0] - 2026-10-30
 
 ### Added
