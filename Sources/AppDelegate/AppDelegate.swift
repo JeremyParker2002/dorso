@@ -218,7 +218,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
 
     // Frame throttling
     var frameInterval: TimeInterval {
-        isCurrentlySlouching ? 0.1 : (1.0 / activeDetectionMode.frameRate)
+        let selectedInterval = 1.0 / activeDetectionMode.frameRate
+        return isCurrentlySlouching ? min(selectedInterval, 0.25) : selectedInterval
     }
 
     var activeSettingsProfile: SettingsProfile? {

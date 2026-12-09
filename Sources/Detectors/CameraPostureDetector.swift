@@ -132,9 +132,9 @@ class CameraPostureDetector: NSObject, PostureDetector {
     private var lastFrameUptime: TimeInterval?
     var baseFrameInterval: TimeInterval = 0.25  // Configured frame interval (e.g., from detection mode)
 
-    /// Actual frame interval - faster when slouching for quicker recovery detection
+    /// Limit recovery checks to 4 fps unless the user selected responsive mode.
     private var frameInterval: TimeInterval {
-        isCurrentlySlouching ? 0.1 : baseFrameInterval
+        isCurrentlySlouching ? min(baseFrameInterval, 0.25) : baseFrameInterval
     }
 
     func shouldProcessFrame(at uptime: TimeInterval) -> Bool {

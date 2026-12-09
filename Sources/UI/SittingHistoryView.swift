@@ -35,6 +35,9 @@ struct SittingHistoryView: View {
                 }
                 Text(L("sitting.history.eventSummary", day.postureEventCount, day.blurEventCount))
                     .font(.subheadline)
+                Text(L("sitting.history.eventHelp"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 let unsegmented = day.presentSeconds - day.presentPeriods.reduce(0) { $0 + $1.seconds }
                 if unsegmented > 1 {
                     Text(L("sitting.history.unsegmented", SittingDisplayState.formatDuration(unsegmented)))

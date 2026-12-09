@@ -1,21 +1,19 @@
-# 久坐提醒 V1 接口约定
+# 久坐提醒模块接口
 
-共享数据类型已冻结在 Sources/Core/SittingModels.swift。各 Agent 不修改该文件，也不修改其他 Agent 负责的文件。
+## 计时与状态
 
-## Agent A：计时核心
+`Sources/Core/SittingFeature.swift` 是独立状态机。`reduce(state:action:)` 接收带 `SittingTime` 的上下文、在场、定时、休息、延迟、设置和事件动作，返回保存、刷新界面、面板、通知与声音等效果。`Sources/Core/SittingModels.swift` 定义设置、快照、每日统计和界面只读状态。
 
-新增 Sources/Core/SittingFeature.swift。提供 SittingFeature.State(snapshot: SittingSnapshot)、Action、Effect、静态 reduce(state:action:) -> [Effect]、SittingDisplayState 只读投影。所有可能结算时间的 Action 携带 SittingTime。Action 覆盖上下文、在场、tick、开始休息、结束休息、延迟、关闭提醒、设置变更。Effect 覆盖持久化、界面刷新、提醒显示/隐藏、系统通知投递/撤销、声音。SittingSnapshot.isResting 保存休息暂停状态；reminderAnnounced 记录当前待提醒轮次是否已向用户发出提醒，避免应用重启后重复投递；lastCreditedAt 保存最后有效在场时间，用于长时间停止后的本轮重置。旧版 sitting.json 缺少这些字段时仍可读取。
+仅在功能开启、摄像头上下文可计时且连续识别为 `present` 时累计有效在场时间。`unknown` 和 `away` 暂停；短暂离开后保留本轮累计。已显示到期提醒且未点击开始休息时，连续确认离开满 5 分钟才记一次自动休息。休息模式下，手动结束不足 1 分钟不记休息；自动结束需要先确认离开至少 1 分钟，再在常用位置稳定识别到有人 60 秒。位置和人体识别都不能证明身份或真实坐姿。
 
-只有 present 且 context.canCount 且 settings.isEnabled 时累计。单调时钟值不持久化；恢复后从首次有效观察重新开始。unknown/away 暂停。持续观察到 away 达到 `settings.longAwayResetInterval`，或最后有效在场距恢复识别达到此时长时重置本轮；默认 10 分钟，可在设置页调整为 1–180 分钟。不增加主动休息次数，每日统计保留。延迟仅消耗有效在场时间。提醒面板关闭或用户短暂离开时保留待提醒状态。
+## 摄像头与应用接入
 
-## Agent B：存储
+`Sources/Detectors/CameraPostureDetector.swift` 从摄像头帧生成姿势与在场观察；`PresenceDetector.swift` 将观察稳定化为 `present`、`unknown`、`away`。`Sources/AppDelegate/AppDelegate+Sitting.swift` 负责上下文、定时器、状态机效果和持久化。坐姿提醒不替代原有的 `TrackingFeature` 与姿势警告。
 
-新增 Sources/Settings/SittingStore.swift。提供 init(fileURL: URL? = nil)、load() throws -> SittingSnapshot、save(_ snapshot: SittingSnapshot) throws。原子写入 Application Support/Dorso/sitting.json。文件不存在时返回默认值，损坏、异常数值或无法读取时抛错且不覆盖原文件；不改现有 Analytics 文件。
+摄像头帧只在内存中处理。处理频率由检测档位决定：均衡档 4 帧/秒，性能档 2 帧/秒；姿势不对时最多提高到 4 帧/秒。灵敏档保持 10 帧/秒。修改频率后须复测离座、返回、姿势警告和 CPU；构建成功不等于性能或识别验收通过。
 
-## Agent C：界面
+## 存储与界面
 
-独占 Sources/UI/MenuBar.swift、久坐设置界面文件与 Sources/UI/SittingReminderWindow.swift。MenuBarManager 增加 updateSittingStatus(_ status: SittingDisplayState) 及开关、开始或结束休息、延迟、修改间隔回调。SittingReminderWindowController 提供开始休息与延迟回调、show/hide。使用本地 UserNotifications；提示音可关闭。主 Agent 独占所有 AppDelegate 文件。
+`Sources/Settings/SittingStore.swift` 在 `~/Library/Application Support/Dorso/sitting.json` 原子保存快照；损坏或异常数据会报错并暂停久坐提醒，不覆盖原文件。`reminderAnnounced` 防止重启后重复投递，`lastCreditedAt` 用于长时间中断后的重置。旧快照缺少新增字段仍可读取；历史累计不能反推开始时间或事件次数。
 
-## 主 Agent
-
-负责摄像头在场事件、AppDelegate 接入、锁屏/休眠事件和个人 fork 的 Bundle ID/更新配置。画面只在内存处理，不保存、不上传。
+`Sources/UI/MenuBar.swift` 和 `Sources/UI/Settings/SettingsView+Sitting.swift` 展示当前轮次及今日统计；`Sources/UI/SittingReminderWindow.swift` 展示到期、休息及返回面板；`Sources/UI/SittingHistoryView.swift` 展示按日合并的时段与明细。姿势提醒次数与屏幕开始模糊次数分别计数，模糊可能由姿势、离开或久坐提醒触发。
